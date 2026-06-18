@@ -1,0 +1,244 @@
+datasource db {
+  provider = "mysql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  STUDENT
+  FACULTY
+  ADMIN
+}
+
+enum ThesisStatus {
+  PROPOSAL_PENDING
+  PROPOSAL_APPROVED
+  PROPOSAL_REJECTED
+  IN_PROGRESS
+  UNDER_REVIEW
+  VIVA_SCHEDULED
+  COMPLETED
+  FAILED
+}
+
+enum AssignmentType {
+  SUPERVISOR
+  CO_SUPERVISOR
+}
+
+enum MilestoneName {
+  PROPOSAL
+  LITERATURE_REVIEW
+  MID_REVIEW
+  DRAFT_SUBMISSION
+  FINAL_SUBMISSION
+}
+
+enum MilestoneStatus {
+  PENDING
+  COMPLETED
+}
+
+enum ProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VivaStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum AuditAction {
+  INSERT
+  UPDATE
+  DELETE
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  studentProfile Student?
+  facultyProfile Faculty?
+}
+
+model Department {
+  id        Int       @id @default(autoincrement())
+  name      String
+  code      String    @unique
+  students  Student[]
+  faculty   Faculty[]
+}
+
+model Student {
+  id           Int          @id @default(autoincrement())
+  rollNumber   String       @unique
+  cgpa         Decimal      @db.Decimal(4, 2)
+  departmentId Int
+  department   Department   @relation(fields: [departmentId], references: [id])
+  userId       Int          @unique
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thesisMember ThesisMember[]
+}
+
+model Faculty {
+  id             Int                    @id @default(autoincrement())
+  designation    String
+  specialization String
+  departmentId   Int
+  department     Department             @relation(fields: [departmentId], references: [id])
+  userId         Int                    @unique
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supervisions   SupervisorAssignment[]
+  reviews        Review[]
+  vivaPanels     VivaPanel[]
+  reviewAssigns  ReviewerAssignment[]
+}
+
+model Thesis {
+  id          Int          @id @default(autoincrement())
+  title       String
+  description String       @db.Text
+  status      ThesisStatus @default(PROPOSAL_PENDING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  members      ThesisMember[]
+  supervisors  SupervisorAssignment[]
+  reviewers    ReviewerAssignment[]
+  proposal     Proposal?
+  milestones   Milestone[]
+  documents    Document[]
+  reviews      Review[]
+  viva         Viva?
+  evaluation   Evaluation?
+}
+
+model ThesisMember {
+  thesisId  Int
+  studentId Int
+  thesis    Thesis  @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([thesisId, studentId])
+}
+
+model SupervisorAssignment {
+  thesisId       Int
+  facultyId      Int
+  assignmentType AssignmentType @default(SUPERVISOR)
+  thesis         Thesis         @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  faculty        Faculty        @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@id([thesisId, facultyId])
+}
+
+model ReviewerAssignment {
+  thesisId  Int
+  facultyId Int
+  thesis    Thesis  @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  faculty   Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@id([thesisId, facultyId])
+}
+
+model Proposal {
+  id          Int            @id @default(autoincrement())
+  thesisId    Int            @unique
+  title       String
+  description String         @db.Text
+  status      ProposalStatus @default(PENDING)
+  comments    String?        @db.Text
+  submittedAt DateTime       @default(now())
+  processedAt DateTime?
+  thesis      Thesis         @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+}
+
+model Milestone {
+  id          Int             @id @default(autoincrement())
+  thesisId    Int
+  name        MilestoneName
+  status      MilestoneStatus @default(PENDING)
+  completedAt DateTime?
+  thesis      Thesis          @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+
+  @@unique([thesisId, name])
+}
+
+model Document {
+  id         Int      @id @default(autoincrement())
+  thesisId   Int
+  fileName   String
+  filePath   String
+  versionNo  Int
+  uploadedAt DateTime @default(now())
+  thesis     Thesis   @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  reviews    Review[]
+
+  @@unique([thesisId, versionNo])
+}
+
+model Review {
+  id         Int      @id @default(autoincrement())
+  thesisId   Int
+  documentId Int
+  facultyId  Int
+  score      Int
+  comments   String   @db.Text
+  reviewDate DateTime @default(now())
+  thesis     Thesis   @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  faculty    Faculty  @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+}
+
+model Viva {
+  id        Int        @id @default(autoincrement())
+  thesisId  Int        @unique
+  vivaDate  DateTime
+  venue     String
+  status    VivaStatus @default(SCHEDULED)
+  thesis    Thesis     @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+  panels    VivaPanel[]
+}
+
+model VivaPanel {
+  vivaId    Int
+  facultyId Int
+  viva      Viva    @relation(fields: [vivaId], references: [id], onDelete: Cascade)
+  faculty   Faculty @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+
+  @@id([vivaId, facultyId])
+}
+
+model Evaluation {
+  id                Int      @id @default(autoincrement())
+  thesisId          Int      @unique
+  presentationMarks Decimal  @db.Decimal(5, 2)
+  reportMarks       Decimal  @db.Decimal(5, 2)
+  vivaMarks         Decimal  @db.Decimal(5, 2)
+  totalMarks        Decimal  @db.Decimal(5, 2)
+  grade             String   @db.VarChar(2)
+  evaluatedAt       DateTime @default(now())
+  thesis            Thesis   @relation(fields: [thesisId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          Int         @id @default(autoincrement())
+  tableName   String
+  action      AuditAction
+  recordId    Int
+  oldValues   String?     @db.Text
+  newValues   String?     @db.Text
+  performedBy String
+  performedAt DateTime    @default(now())
+}
